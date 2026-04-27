@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Live Chat — WebSocket Room Chat</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: #0f1117;
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* ── Login Overlay ───────────────────────────────────────── */
+        #login-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 100;
+        }
+        #login-overlay.hidden { display: none; }
+
+        .login-box {
+            background: #1a1d27;
+            border: 1px solid #2a2d3a;
+            border-radius: 12px;
+            padding: 32px;
+            width: 360px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+        .login-box h2 { margin-bottom: 20px; color: #fff; text-align: center; }
+        .login-box label { display: block; font-size: 13px; margin-bottom: 6px; color: #a0a0b0; }
+        .login-box input {
+            width: 100%; padding: 10px 12px; margin-bottom: 16px;
+            background: #0f1117; border: 1px solid #2a2d3a; border-radius: 8px;
+            color: #fff; font-size: 14px; outline: none;
+            transition: border-color 0.2s;
+        }
+        .login-box input:focus { border-color: #6366f1; }
+        .login-box button {
+            width: 100%; padding: 12px; background: #6366f1; color: #fff;
+            border: none; border-radius: 8px; font-size: 15px; font-weight: 600;
+            cursor: pointer; transition: background 0.2s;
+        }
+        .login-box button:hover { background: #4f46e5; }
+        .login-box .error { color: #f87171; font-size: 13px; margin-top: -8px; margin-bottom: 12px; min-height: 18px; }
+
+        /* ── Chat Container ───────────────────────────────────────── */
+        #chat-container {
+            width: 100%; max-width: 720px;
+            display: flex; flex-direction: column;
+            padding: 0 16px;
+        }
+
+        /* ── Header ─────────────────────────────────────────────── */
+        header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 16px 0;
+        }
+        header h1 { font-size: 20px; color: #fff; }
+        #status-badge {
+            font-size: 12px; padding: 4px 10px; border-radius: 20px;
+            background: #2a2d3a; color: #9ca3af;
+        }
+        #status-badge.connected { background: #065f46; color: #6ee7b7; }
+
+        /* ── Room Controls ───────────────────────────────────────── */
+        #room-controls {
+            display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+            padding: 12px 0; border-bottom: 1px solid #1f2233;
+        }
+        #room-controls span { font-size: 13px; color: #a0a0b0; white-space: nowrap; }
+        #room-controls input {
+            flex: 1; min-width: 120px; padding: 8px 12px;
+            background: #0f1117; border: 1px solid #2a2d3a; border-radius: 8px;
+            color: #fff; font-size: 14px; outline: none;
+        }
+        #room-controls input:focus { border-color: #6366f1; }
+        .ctrl-btn {
+            padding: 8px 16px; background: #2a2d3a; color: #e0e0e0;
+            border: 1px solid #2a2d3a; border-radius: 8px; font-size: 13px;
+            cursor: pointer; transition: all 0.2s; white-space: nowrap;
+        }
+        .ctrl-btn:hover { background: #3a3d4a; }
+        .ctrl-btn.primary { background: #6366f1; color: #fff; border-color: #6366f1; }
+        .ctrl-btn.primary:hover { background: #4f46e5; }
+        #current-room {
+            font-size: 12px; padding: 4px 10px;
+            background: #1e1b4b; color: #a5b4fc; border-radius: 20px;
+        }
+
+        /* ── Message Log ──────────────────────────────────────────── */
+        #log {
+            flex: 1; overflow-y: auto;
+            border: 1px solid #1f2233; border-radius: 8px;
+            background: #13151f; margin: 12px 0;
+            padding: 12px; min-height: 400px; max-height: 60vh;
+        }
+        #log .msg { padding: 6px 4px; border-bottom: 1px solid #1a1d27; }
+        #log .msg:last-child { border-bottom: none; }
+        #log .msg.system { color: #6b7280; font-style: italic; }
+        #log .msg.join { color: #34d399; }
+        #log .msg.leave { color: #f87171; }
+        #log .msg.chat .sender { color: #a5b4fc; font-weight: 600; }
+        #log .msg.chat .meta { color: #4b5563; font-size: 11px; margin-left: 8px; }
+        #log .msg.sent { color: #60a5fa; }
+        #log .msg.received { color: #34d399; }
+        #log .msg.error { color: #f87171; }
+        #log .msg.typing-indicator { color: #fbbf24; font-style: italic; }
+        #log .msg.dm { color: #c084fc; }
+        #log .msg.dm_confirm { color: #a78bfa; }
+        #log .msg.room_list, #log .msg.user_list { color: #38bdf8; }
+        #log .msg.history { color: #6b7280; font-size: 12px; }
+        #log .msg.history::before { content: '[history] '; }
+        .typing-clear { color: #fbbf24; font-size: 12px; }
+
+        /* ── Input Area ──────────────────────────────────────────── */
+        #input-area {
+            display: flex; gap: 8px; padding: 12px 0;
+            border-top: 1px solid #1f2233;
+        }
+        #input-area input {
+            flex: 1; padding: 10px 14px;
+            background: #13151f; border: 1px solid #2a2d3a; border-radius: 8px;
+            color: #fff; font-size: 14px; outline: none;
+        }
+        #input-area input:focus { border-color: #6366f1; }
+        #input-area input.dm-mode { border-color: #7c3aed; }
+        #send-btn {
+            padding: 10px 20px; background: #6366f1; color: #fff;
+            border: none; border-radius: 8px; font-size: 14px; font-weight: 600;
+            cursor: pointer; transition: background 0.2s;
+        }
+        #send-btn:hover { background: #4f46e5; }
+        #send-btn:disabled { background: #2a2d3a; color: #6b7280; cursor: not-allowed; }
+        #dm-toggle {
+            padding: 10px 14px; background: #2a2d3a; color: #e0e0e0;
+            border: 1px solid #2a2d3a; border-radius: 8px; font-size: 13px;
+            cursor: pointer; transition: all 0.2s;
+        }
+        #dm-toggle.active { background: #5b21b6; border-color: #7c3aed; color: #e0e0e0; }
+        #dm-recipient {
+            width: 120px; padding: 10px 12px;
+            background: #13151f; border: 1px solid #7c3aed; border-radius: 8px;
+            color: #c084fc; font-size: 14px; outline: none;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Login Overlay -->
+<div id="login-overlay">
+    <div class="login-box">
+        <h2>Join Live Chat</h2>
+        <label>Username</label>
+        <input type="text" id="login-username" placeholder="Enter your username..." maxlength="20" />
+        <label>Room</label>
+        <input type="text" id="login-room" placeholder="general" value="general" />
+        <div class="error" id="login-error"></div>
+        <button onclick="attemptConnect()">Connect</button>
+    </div>
+</div>
+
+<div id="chat-container">
+    <!-- Header -->
+    <header>
+        <h1>Live Chat</h1>
+        <div style="display:flex;align-items:center;gap:8px">
+            <div id="current-room">general</div>
+            <div id="status-badge">Connecting...</div>
+        </div>
+    </header>
+
+    <!-- Room Controls -->
+    <div id="room-controls">
+        <span>Room:</span>
+        <input type="text" id="room-input" placeholder="room name..." />
+        <button class="ctrl-btn primary" onclick="joinRoom()">Join Room</button>
+        <button class="ctrl-btn" onclick="listRooms()">List Rooms</button>
+        <button class="ctrl-btn" onclick="listUsers()">List Users</button>
+    </div>
+
+    <!-- Message Log -->
+    <div id="log"></div>
+
+    <!-- Input Area -->
+    <div id="input-area">
+        <input type="text" id="msg" placeholder="Type a message..." />
+        <button id="dm-toggle" onclick="toggleDM()">DM</button>
+        <input type="text" id="dm-recipient" placeholder="username" />
+        <button id="send-btn" onclick="send()">Send</button>
+    </div>
+</div>
+
+<script>
+    'use strict';
+
+    // ── State ────────────────────────────────────────────────────────────────
+    let ws = null;
+    let username = '';
+    let currentRoom = 'general';
+    let dmMode = false;
+    let reconnectDelay = 1000;
+    let reconnectTimer = null;
+    let typingTimer = null;
+    let typingTimeout = null;
+    const maxDelay = 30000;
+
+    // ── DOM References ───────────────────────────────────────────────────────
+    const logDiv        = document.getElementById('log');
+    const msgInput      = document.getElementById('msg');
+    const roomInput     = document.getElementById('room-input');
+    const statusBadge    = document.getElementById('status-badge');
+    const loginOverlay  = document.getElementById('login-overlay');
+    const loginUsername = document.getElementById('login-username');
+    const loginRoom     = document.getElementById('login-room');
+    const loginError    = document.getElementById('login-error');
+    const currentRoomEl = document.getElementById('current-room');
+    const dmToggle      = document.getElementById('dm-toggle');
+    const dmRecipient   = document.getElementById('dm-recipient');
+
+    // ── Utilities ─────────────────────────────────────────────────────────────
+    function appendLog(text, cls = 'system', extra = '') {
+        const d = document.createElement('div');
+        d.className = `msg ${cls}`;
+        d.innerHTML = text + extra;
+        logDiv.appendChild(d);
+        logDiv.scrollTop = logDiv.scrollHeight;
+
+        // Auto-clear typing indicators after 4 seconds
+        if (cls === 'typing-indicator') {
+            setTimeout(() => {
+                const last = logDiv.lastElementChild;
+                if (last && last.classList.contains('typing-indicator')) {
+                    last.textContent = '';
+                }
+            }, 4000);
+        }
+    }
+
+    function setStatus(text, connected = false) {
+        statusBadge.textContent = text;
+        statusBadge.className = connected ? 'connected' : '';
+    }
+
+    // ── Connection ─────────────────────────────────────────────────────────────
+    function attemptConnect() {
+        const u = loginUsername.value.trim();
+        const r = loginRoom.value.trim() || 'general';
+
+        // Basic client-side validation
+        if (!u) { loginError.textContent = 'username is required'; return; }
+        if (!/^[a-zA-Z0-9_]{3,20}$/.test(u)) {
+            loginError.textContent = '3-20 alphanumeric characters only';
+            return;
+        }
+
+        username = u;
+        currentRoom = r;
+        loginError.textContent = '';
+        connect();
+    }
+
+    function connect() {
+        const url = `ws://localhost:8080/ws?username=${encodeURIComponent(username)}&room=${encodeURIComponent(currentRoom)}`;
+        ws = new WebSocket(url);
+
+        ws.onopen = () => {
+            reconnectDelay = 1000; // Reset backoff on successful connect
+            setStatus('Connected', true);
+            appendLog(`Connected to room "${currentRoom}" as ${username}`, 'system');
+            loginOverlay.classList.add('hidden');
+            document.getElementById('send-btn').disabled = false;
+            msgInput.disabled = false;
+        };
+
+        ws.onmessage = (e) => {
+            try {
+                const msg = JSON.parse(e.data);
+                handleServerMessage(msg);
+            } catch {
+                // Fallback: treat as plain text system message
+                appendLog(e.data, 'system');
+            }
+        };
+
+        ws.onclose = (e) => {
+            if (e.code === 1000) {
+                appendLog('Disconnected (clean close)', 'system');
+            } else {
+                appendLog(`Disconnected (code: ${e.code}) — reconnecting in ${reconnectDelay}ms`, 'system');
+                scheduleReconnect();
+            }
+            setStatus('Reconnecting...', false);
+        };
+
+        ws.onerror = () => {
+            appendLog('WebSocket error — will attempt reconnection', 'error');
+        };
+    }
+
+    // ── Exponential Backoff Reconnection ──────────────────────────────────────
+    function scheduleReconnect() {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(() => {
+            appendLog(`Reconnecting (delay: ${reconnectDelay}ms)...`, 'system');
+            connect();
+            reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
+        }, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, maxDelay);
+    }
+
+    // ── Server Message Handler ─────────────────────────────────────────────────
+    function handleServerMessage(msg) {
+        switch (msg.type) {
+            case 'chat':
+                appendLog(
+                    `<span class="sender">${escHtml(msg.sender)}</span> ` +
+                    `<span class="meta">[${msg.timestamp}]</span> ${escHtml(msg.content)}`,
+                    'chat'
+                );
+                break;
+
+            case 'join':
+                appendLog(`\u2728 ${msg.content}`, 'join');
+                break;
+
+            case 'leave':
+                appendLog(`\u274c ${msg.content}`, 'leave');
+                break;
+
+            case 'error':
+                appendLog(`\u26a0 ${msg.content}`, 'error');
+                break;
+
+            case 'dm':
+                appendLog(`\ud83d\udce5 DM from <b>${escHtml(msg.sender)}</b>: ${escHtml(msg.content)}`, 'dm');
+                break;
+
+            case 'dm_confirm':
+                appendLog(`\u2705 DM to <b>${escHtml(msg.recipient)}</b> sent: ${escHtml(msg.content)}`, 'dm_confirm');
+                break;
+
+            case 'room_joined':
+                currentRoom = msg.content;
+                currentRoomEl.textContent = currentRoom;
+                appendLog(`\ud83c\udfe5 Joined room: ${escHtml(msg.content)}`, 'system');
+                break;
+
+            case 'room_list':
+                appendLog(`\ud83d\udcda Active rooms: ${escHtml(msg.content)}`, 'room_list');
+                break;
+
+            case 'user_list':
+                appendLog(`\ud83d\udc64 Online users: ${escHtml(msg.content)}`, 'user_list');
+                break;
+
+            case 'typing':
+                // Remove any existing typing indicator for this user
+                clearExistingTyping(msg.sender);
+                appendLog(`${escHtml(msg.sender)} is typing...`, 'typing-indicator');
+                break;
+
+            case 'history':
+                appendLog(
+                    `<span class="sender">${escHtml(msg.sender)}</span> ` +
+                    `<span class="meta">[${msg.timestamp}]</span> ${escHtml(msg.content)}`,
+                    'chat history'
+                );
+                break;
+
+            default:
+                appendLog(`[${msg.type}] ${escHtml(msg.content)}`, 'system');
+        }
+    }
+
+    function clearExistingTyping(sender) {
+        const items = logDiv.querySelectorAll('.typing-indicator');
+        items.forEach(el => {
+            if (el.textContent.startsWith(sender)) el.textContent = '';
+        });
+    }
+
+    function escHtml(s) {
+        return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    // ── Send Messages ────────────────────────────────────────────────────────
+    function send() {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        const text = msgInput.value.trim();
+        if (!text) return;
+
+        if (dmMode) {
+            const recipient = dmRecipient.value.trim();
+            if (!recipient) { appendLog('Enter a recipient username for DM', 'error'); return; }
+            ws.send(JSON.stringify({ type: 'dm', content: text, recipient }));
+        } else {
+            ws.send(JSON.stringify({ type: 'chat', content: text }));
+        }
+
+        msgInput.value = '';
+
+        // Send typing stop after a delay
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => {}, 0);
+    }
+
+    // ── Typing Indicator ───────────────────────────────────────────────────────
+    msgInput.addEventListener('input', () => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        clearTimeout(typingTimeout);
+        ws.send(JSON.stringify({ type: 'typing' }));
+        typingTimeout = setTimeout(() => {
+            // Auto-clear typing indicator locally
+            clearExistingTyping(username);
+        }, 3000);
+    });
+
+    msgInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') send(); });
+
+    // ── Room Controls ──────────────────────────────────────────────────────────
+    function joinRoom() {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        const room = roomInput.value.trim();
+        if (!room) return;
+        ws.send(JSON.stringify({ type: 'join_room', content: room }));
+        roomInput.value = '';
+    }
+
+    function listRooms() {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        ws.send(JSON.stringify({ type: 'list_rooms' }));
+    }
+
+    function listUsers() {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        ws.send(JSON.stringify({ type: 'list_users' }));
+    }
+
+    // ── DM Toggle ─────────────────────────────────────────────────────────────
+    function toggleDM() {
+        dmMode = !dmMode;
+        dmToggle.classList.toggle('active', dmMode);
+        dmRecipient.style.display = dmMode ? 'block' : 'none';
+        msgInput.placeholder = dmMode ? 'Type your DM...' : 'Type a message...';
+        if (dmMode) { msgInput.focus(); }
+    }
+
+    // ── Init ───────────────────────────────────────────────────────────────────
+    document.getElementById('send-btn').disabled = true;
+    msgInput.disabled = true;
+    loginUsername.addEventListener('keypress', (e) => { if (e.key === 'Enter') attemptConnect(); });
+    loginRoom.addEventListener('keypress', (e) => { if (e.key === 'Enter') attemptConnect(); });
+</script>
+</body>
+</html>

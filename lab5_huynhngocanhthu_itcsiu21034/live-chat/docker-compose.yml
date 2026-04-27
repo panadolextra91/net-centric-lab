@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+  # ── WebSocket Chat Server ──────────────────────────────────────────────────
+  chat-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: live-chat-server
+    ports:
+      # Expose 8080 to the host so browser and host CLI clients can connect
+      - "8080:8080"
+    networks:
+      - live-chat-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Go CLI Client — Alice ─────────────────────────────────────────────────
+  client-alice:
+    build:
+      context: .
+      dockerfile: Dockerfile.client
+    container_name: chat-client-alice
+    depends_on:
+      chat-server:
+        condition: service_healthy
+    networks:
+      - live-chat-net
+    # Run the CLI client non-interactively (stdin closed → scanner exits)
+    # To use interactively: docker compose run client-alice
+    command: ["./live-chat-client", "Alice", "general"]
+
+  # ── Go CLI Client — Bob ───────────────────────────────────────────────────
+  client-bob:
+    build:
+      context: .
+      dockerfile: Dockerfile.client
+    container_name: chat-client-bob
+    depends_on:
+      chat-server:
+        condition: service_healthy
+    networks:
+      - live-chat-net
+    command: ["./live-chat-client", "Bob", "golang"]
+
+networks:
+  live-chat-net:
+    driver: bridge

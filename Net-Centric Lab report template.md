@@ -6,8 +6,8 @@ tags: [template]
 <!-- Change the following info. Leave group empty if you dont have any group -->
 # Net-Centric Programming Lab 01 Report
 - **Group 1:**
--- *Student 1: Nguyen Van A. ID: ITIU12345*
--- *Student 2: Nguyen Van B. ID: ITIU12346*
+-- *Student 1: Huynh Ngoc Anh Thu - ITCSIU21034*
+-- *Student 2: Nguyen Lap Thuan - ITCSIU22279*
 ___
 **Content**
 [toc]

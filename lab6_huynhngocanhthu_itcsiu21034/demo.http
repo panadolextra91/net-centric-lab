@@ -1,0 +1,245 @@
+// REST API Demo Script for Lab 6
+// Cài "REST Client" extension trong VS Code, nhấn "Send Request" để test.
+
+@baseUrl = http://localhost:8080
+
+### -------------------------------------------
+### 0. API Documentation
+### -------------------------------------------
+# @name getDocs
+GET {{baseUrl}}/
+Content-Type: application/json
+
+### ===========================================
+### 1. AUTHORS MODULE
+### ===========================================
+
+### Lay danh sach tat ca Tac gia
+# @name getAllAuthors
+GET {{baseUrl}}/authors
+
+### Lay chi tiet Tac gia theo ID
+# @name getAuthorById
+GET {{baseUrl}}/authors/1
+
+### Tao Tac gia moi
+# @name createAuthor
+POST {{baseUrl}}/authors
+Content-Type: application/json
+
+{
+    "name": "Nguyen Nhat Anh",
+    "bio": "Nha van Viet Nam",
+    "birth_year": 1955,
+    "country": "Vietnam"
+}
+
+### Cap nhat thong tin Tac gia
+# @name updateAuthor
+PUT {{baseUrl}}/authors/4
+Content-Type: application/json
+
+{
+    "name": "Nguyen Nhat Anh (Updated)",
+    "bio": "Nha van thieu nhi Viet Nam",
+    "birth_year": 1955,
+    "country": "Vietnam"
+}
+
+### Xoa Tac gia (Will FAIL neu tac gia co sach)
+# @name deleteAuthorFail
+DELETE {{baseUrl}}/authors/1
+
+### Xoa Tac gia (Thanh cong neu tac gia ko co sach)
+# @name deleteAuthorSuccess
+DELETE {{baseUrl}}/authors/4
+
+### Lay list sach cua rieng 1 Tac gia
+# @name getBooksByAuthor
+GET {{baseUrl}}/authors/1/books
+
+
+### ===========================================
+### 2. BOOKS MODULE (CRUD)
+### ===========================================
+
+### Lay danh sach sach (Phan trang & Sap xep)
+# @name getBooks
+GET {{baseUrl}}/books?page=4&limit=2&sort=price_desc
+
+### Lay chi tiet sach theo ID
+# @name getBookById
+GET {{baseUrl}}/books/2
+
+### Tao sach (Validation Check - Hop le)
+# @name createBook
+POST {{baseUrl}}/books
+Content-Type: application/json
+
+{
+    "title": "Toi Thay Hoa Vang",
+    "author_id": 1,
+    "isbn": "9781788626545",
+    "price": 15.50,
+    "stock": 10,
+    "published_year": 2010,
+    "description": "Truyen dai"
+}
+
+### Tao sach (Validation Check - INVALID year & ISBN)
+# @name createBookFail
+POST {{baseUrl}}/books
+Content-Type: application/json
+
+{
+    "title": "Future Book",
+    "author_id": 1,
+    "isbn": "123",
+    "price": 35.50,
+    "stock": 10,
+    "published_year": 2050,
+    "description": "Nam xuat ban va ISBN khong hop le"
+}
+
+### Cap nhat thong tin sach
+# @name updateBook
+PUT {{baseUrl}}/books/1
+Content-Type: application/json
+
+{
+    "title": "The Go Programming Language (Revised)",
+    "author_id": 1,
+    "isbn": "978-0134190440",
+    "price": 39.99,
+    "stock": 15,
+    "published_year": 2016,
+    "description": "Complete guide to Go, Revised Edition"
+}
+
+### Xoa sach
+# @name deleteBook
+DELETE {{baseUrl}}/books/4
+
+### Tao sach hang loat (Bulk Create)
+# @name bulkCreateBooks
+POST {{baseUrl}}/books/bulk
+Content-Type: application/json
+
+{
+    "books": [
+        {
+            "title": "Go in Action",
+            "author_id": 1,
+            "isbn": "9781617291784",
+            "price": 40.00,
+            "stock": 5,
+            "published_year": 2015,
+            "description": "Deeper understanding of Go"
+        },
+        {
+            "title": "Concurrency in Go",
+            "author_id": 1,
+            "isbn": "9781491941195",
+            "price": 30.00,
+            "stock": 7,
+            "published_year": 2017,
+            "description": "Mastering goroutines"
+        }
+    ]
+}
+
+
+### ===========================================
+### 3. BOOKS MODULE (Advanced Queries)
+### ===========================================
+
+### Tim kiem sach (Theo ten sach hoac tac gia)
+# @name searchBooks
+GET {{baseUrl}}/books/search?q=clean
+
+### Loc sach (Filter dong)
+# @name filterBooks
+GET {{baseUrl}}/books/filter?min_price=30&max_price=50
+
+
+### ===========================================
+### 4. CATEGORIES MODULE (ManyToMany)
+### ===========================================
+
+### Lay toan bo Danh muc
+# @name getAllCategories
+GET {{baseUrl}}/categories
+
+### Tao Danh muc moi
+# @name createCategory
+POST {{baseUrl}}/categories
+Content-Type: application/json
+
+{
+    "name": "Cloud Computing"
+}
+
+### Xem cac Danh muc cua cuon sach id=1
+# @name getCategoriesOfBook
+GET {{baseUrl}}/books/1/categories
+
+### Gan them Danh muc cho cuon sach id=1
+# @name assignCategoryToBook
+POST {{baseUrl}}/books/1/categories
+Content-Type: application/json
+
+{
+    "category_id": 2
+}
+
+
+### ===========================================
+### 5. STATS MODULE (Dashboard & Inventory)
+### ===========================================
+
+### Lay Thong ke Tong hop Cua hang (Dashboard)
+# @name getStats
+GET {{baseUrl}}/stats
+
+### Top 3 sach Dat tien nhat
+# @name getTopExpensiveBooks
+GET {{baseUrl}}/books/top/expensive?limit=3
+
+### Top 3 sach Ton kho nhieu nhat
+# @name getTopStockedBooks
+GET {{baseUrl}}/books/top/stocked?limit=3
+
+### Top 3 sach Moi them gan nhat
+# @name getTopRecentBooks
+GET {{baseUrl}}/books/top/recent?limit=3
+
+### Ban sach (Tru stock - Thanh cong)
+# @name sellBookSuccess
+POST {{baseUrl}}/books/1/sell
+Content-Type: application/json
+
+{
+    "quantity": 2
+}
+
+### Ban sach (Tru stock - THAT BAI vi vuot qua so luong ton)
+# @name sellBookFail
+POST {{baseUrl}}/books/1/sell
+Content-Type: application/json
+
+{
+    "quantity": 100
+}
+
+### Nhap them hang (Cong stock)
+# @name restockBook
+POST {{baseUrl}}/books/1/restock
+Content-Type: application/json
+
+{
+    "quantity": 20
+}
+
+### TEST BONUS RATE LIMITER (Spam quickly)
+# @name testRateLimiter
+GET {{baseUrl}}/stats

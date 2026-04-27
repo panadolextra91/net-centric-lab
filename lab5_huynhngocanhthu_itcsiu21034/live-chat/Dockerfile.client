@@ -1,0 +1,27 @@
+# Multi-stage build for the Go CLI client
+# Build stage
+FROM golang:1.21-alpine AS builder
+
+WORKDIR /app
+
+# Copy go mod files
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy only the go-client directory for a leaner build
+COPY go-client/ ./go-client/
+
+WORKDIR /app/go-client
+
+# Build the client binary
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o live-chat-client .
+
+# Runtime stage
+FROM alpine:3.19
+
+WORKDIR /app
+
+COPY --from=builder /app/go-client/live-chat-client .
+
+# Run with stdin so the CLI client stays alive
+CMD ["./live-chat-client"]
